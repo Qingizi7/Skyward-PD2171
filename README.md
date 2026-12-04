@@ -18,7 +18,7 @@ Skyward 不是一个自制的 TWRP 内核，而是一个用 Rust 重写的独立
 | 机型 | iQOO 9（PD2171） |
 | 平台 | SM8450，全新一代骁龙 8（Snapdragon 8 Gen 1） |
 | 屏幕 | 1080 × 2376，density 480 |
-| 系统 | OriginOS / Android 13（firmware 15.3.19.0.W10） |
+| 系统 | OriginOS5 / Android 15（firmware 15.3.19.0.W10） |
 | 分区 | **非 A/B**，独立 recovery 分区 + 动态分区（super） |
 | 原厂 recovery | `100,663,296` 字节，SHA-256 `6fd0efa75b4bdbe7a825331454104fd550860067c85c290e09b53f636fd18472` |
 
@@ -31,12 +31,12 @@ Skyward 不是一个自制的 TWRP 内核，而是一个用 Rust 重写的独立
 | 显示 / 触摸 / 亮度 | 已适配（待真机验证） | 1080×2376@480，`vivo_ts` |
 | data 解密（FBE） | 已适配（待真机验证） | KeyMint + Gatekeeper，依赖原厂 HAL |
 | 安装 ZIP / 镜像 | 已适配（待真机验证） | 支持带安装脚本的 zip、boot/recovery/dtbo/vbmeta 等镜像 |
-| 备份 / 恢复 | 已适配（待真机验证） | EFS：`modemst1`、`modemst2`、`fsg`、`fsc`、`persist` |
-| WLAN | 已适配（待真机验证） | QCA6490，驱动模块从 vendor 分区加载 |
-| OTG U 盘 | 已适配（待真机验证） | `dwc3_vusb` 的 `host_mode` |
-| 震动反馈 | 已适配（待真机验证） | AW8697，`/sys/class/leds/vibrator/{duration,activate}` |
-| ADB / MTP | 已适配（待真机验证） | 已注入系统分区 APEX 中的完整 `adbd`（原厂 ramdisk 只有 minadbd） |
-| 截图 | 已适配（待真机验证） | 音量 + 电源 |
+| 备份 / 恢复 | 已适配 | EFS：`modemst1`、`modemst2`、`fsg`、`fsc`、`persist` |
+| WLAN | 已适配 | QCA6490，驱动模块从 vendor 分区加载 |
+| OTG U 盘 | 已适配 | `dwc3_vusb` 的 `host_mode` |
+| 震动反馈 | 已适配 | AW8697，`/sys/class/leds/vibrator/{duration,activate}` |
+| ADB / MTP | 已适配 | 已注入系统分区 APEX 中的完整 `adbd`（原厂 ramdisk 只有 minadbd） |
+| 截图 | 已适配 | 音量 + 电源 |
 | fastbootd | 保留原厂 | 原厂 ramdisk 自带 |
 | A/B 槽位切换 / 双系统 / A/B OTA | **不支持** | 本机没有 A/B 槽位 |
 
