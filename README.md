@@ -28,9 +28,9 @@ Skyward 不是一个自制的 TWRP 内核，而是一个用 Rust 重写的独立
 
 | 功能 | 状态 | 备注 |
 | --- | --- | --- |
-| 显示 / 触摸 / 亮度 | 已适配（待真机验证） | 1080×2376@480，`vivo_ts` |
-| data 解密（FBE） | 已适配（待真机验证） | KeyMint + Gatekeeper，依赖原厂 HAL |
-| 安装 ZIP / 镜像 | 已适配（待真机验证） | 支持带安装脚本的 zip、boot/recovery/dtbo/vbmeta 等镜像 |
+| 显示 / 触摸 / 亮度 | 已适配 | 1080×2376@480，`vivo_ts` |
+| data 解密（FBE） | 已适配 | KeyMint + Gatekeeper，依赖原厂 HAL |
+| 安装 ZIP / 镜像 | 已适配 | 支持带安装脚本的 zip、boot/recovery/dtbo/vbmeta 等镜像 |
 | 备份 / 恢复 | 已适配 | EFS：`modemst1`、`modemst2`、`fsg`、`fsc`、`persist` |
 | WLAN | 已适配 | QCA6490，驱动模块从 vendor 分区加载 |
 | OTG U 盘 | 已适配 | `dwc3_vusb` 的 `host_mode` |
