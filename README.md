@@ -18,7 +18,7 @@ Skyward 不是一个自制的 TWRP 内核，而是一个用 Rust 重写的独立
 | 机型 | iQOO 9（PD2171） |
 | 平台 | SM8450，全新一代骁龙 8（Snapdragon 8 Gen 1） |
 | 屏幕 | 1080 × 2376，density 480 |
-| 系统 | OriginOS5 / Android 15（firmware 15.3.19.0.W10） |
+| 系统 | OriginOS 5 / Android 15（firmware 15.3.19.0.W10） |
 | 分区 | **非 A/B**，独立 recovery 分区 + 动态分区（super） |
 | 原厂 recovery | `100,663,296` 字节，SHA-256 `6fd0efa75b4bdbe7a825331454104fd550860067c85c290e09b53f636fd18472` |
 
