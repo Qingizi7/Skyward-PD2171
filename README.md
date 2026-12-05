@@ -1,4 +1,4 @@
-# Skyward Recovery for iQOO 9 /9 Pro（PD2171）
+# Skyward Recovery for iQOO 9 /9 Pro（PD2171 / V2171A）
 
 vivo iQOO 9 的第三方 Recovery，基于 [Kirk Lin](https://github.com/kirklin) 的
 [Skyward](https://github.com/kirklin/skyward)，参考
