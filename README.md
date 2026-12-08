@@ -50,6 +50,9 @@ Skyward 不是一个自制的 TWRP 内核，而是一个用 Rust 重写的独立
 | 安装镜像时无 A/B 则隐藏槽位选择 | `skyward-ui/src/pages.rs` | 没有别的槽位可写 |
 | boot control 服务变为可选 | `skyward-programs/src/secure.rs` | 部分非 A/B 机型没有 boot HAL |
 | 模块逐个加载、失败不中断 | `skyward/src/main.rs` | 避免一个机型专用模块缺失导致整个恢复环境起不来 |
+| 脚本安装不再要求 A/B 槽位；vivo 全量包自行重建动态分区时不再预映射 | `skyward-install/src/run.rs` | 本机非 A/B；预映射会让 updater 的 `update_dynamic_partitions` 失败 |
+| 安装前挂载 /cache、建立 `/dev/block/mapper` | `skyward-install/src/run.rs` | updater 的补丁空间检查与 libdm 需要 |
+| `ro.vivo.os.version` 采用已安装系统的值 | `skyward/src/main.rs` | 恢复 ramdisk 可能比已安装系统新，避免 updater 版本误判 |
 | 设备信息读取改用工作槽位 | `skyward-info/src/lib.rs` | 非 A/B 也能读到已安装系统的 build.prop |
 | 配置校验允许更新包文件名不含版本号 | `skyward-config/src/lib.rs` | vivo 全量包以时间戳 + 哈希命名 |
 | `skyward-pack` 新增 `--adbd`、`--drop`，`--mono-license` 改为可选 | `skyward-pack/src/main.rs` | 注入完整 adbd、腾出 ramdisk 空间、复用原厂字体 |
@@ -86,9 +89,9 @@ ANDROID_NDK_HOME=/path/to/android-ndk-r29 ./build.sh
 
 ```
 size    100,663,296 bytes
-sha256  4b7605cad45727b8336a6074f7012a02fbc0f5b4fefbf72d9b6c9779dda2921d
+sha256  0aa8eb38107291870a6723521cfce49000c498bbd9730702b1c791cce9d8b7fe
 kernel  51,923,036 bytes（与原厂一致）
-ramdisk 44,421,547 bytes（lz4 压缩后）
+ramdisk 44,422,725 bytes（lz4 压缩后）
 ```
 
 原厂 ramdisk 48.5 MB，为了给 Skyward、adbd 和字体腾空间，打包时移除了：
@@ -116,7 +119,9 @@ fastboot flash recovery out/skyward-pd2171.img
 
 - **未在真机验证**：显示、触摸、解密、WLAN、OTG、震动等模块均已按 PD2171 的原厂驱动与路径配置，
   但本仓库的构建环境无法接真机，功能状态以实机测试为准。
-- 不支持 A/B 槽位切换、双系统与 A/B OTA；vivo 的全量包是 block OTA（`*.new.dat`），Skyward 的安装器也不解析它。
+- 不支持 A/B 槽位切换、双系统与 A/B OTA；vivo 的全量包是 block OTA（`*.new.dat`），
+  Skyward 会把包交给 vivo 自己的 `update-binary` 执行，动态分区由它重建。
+  vivo 包内的版本/机型校验与防回滚仍然生效，Skyward 不绕过这些检查。
 - 镜像使用未签名 AVB footer：Bootloader 必须处于解锁状态；重新上锁会导致无法启动。
 - `stock/adbd` 必须与 15.3.19.0 同版本（从本机 `adb pull /system/bin/adbd` 最稳妥），否则可能因依赖库版本不匹配而无法启动。
 - 解密依赖原厂 KeyMint / Gatekeeper / `qseecomd` / `ssgtzd`；`ssgtzd` 需要的 `libcurl.so` 已从本机 system 分区提取并放入 `libs/`。

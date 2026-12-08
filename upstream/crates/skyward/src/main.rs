@@ -740,6 +740,15 @@ fn adopt_installed_version(props: &std::collections::HashMap<String, String>) ->
         }
         skyward_sys::kmsg(&format!("{name} is the installed system's {value}"))?;
     }
+    // The maker's own version, which its updater checks before a package
+    // is applied: the recovery's ramdisk may be of a newer build than the
+    // system installed beside it.
+    if let Some(value) = props.get("ro.vivo.os.version") {
+        if skyward_sys::prop("ro.vivo.os.version").as_ref() != Some(value) {
+            skyward_sys::set_prop("ro.vivo.os.version", value)?;
+        }
+        skyward_sys::kmsg(&format!("ro.vivo.os.version is the installed system's {value}"))?;
+    }
     Ok(())
 }
 

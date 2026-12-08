@@ -854,19 +854,35 @@ fn run_script(ctx: &mut Context, size: u64) -> Result<Done> {
             Ok(other) => bail!("a script waiting to be agreed to was told {other:?}"),
         }
     }
-    let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
+    let slot = skyward_vab::working_slot()?;
+    // A fuller package of vivo's removes and recreates the dynamic
+    // partitions itself; a recovery that mapped them first would leave
+    // stale devices behind and break its metadata update.
+    let self_managing = manages_dynamic_partitions();
     extract_script()?;
     shell_at_sbin()?;
     let kept = hold(ctx, slot)?;
     installed_boot_set()?;
+    // The updater checks free space on /cache for its patches, which the
+    // stock recovery has mounted by now. A phone without it, or one that
+    // will not mount, leaves the check to the updater.
+    if let Err(e) = mount_cache() {
+        skyward_sys::kmsg(&format!("install: /cache not mounted: {e:#}"))?;
+    }
     detach_once(ctx)?;
+    // The updater's libdm reaches its devices through /dev/block/mapper.
+    let _ = fs::create_dir_all("/dev/block/mapper");
     // While an update is in flight, the slot's partitions in super are its
     // and stay unmapped.
-    let mapped = match skyward_vab::snapshot_state()? {
-        SnapshotState::None => skyward_vab::map_slot(slot)?,
-        state => {
-            let _ = kmsg(&format!("install: the slot's partitions stay unmapped while an update is in flight ({state:?})"));
-            SlotMaps::default()
+    let mapped = if self_managing {
+        SlotMaps::default()
+    } else {
+        match skyward_vab::snapshot_state()? {
+            SnapshotState::None => skyward_vab::map_slot(slot)?,
+            state => {
+                let _ = skyward_sys::kmsg(&format!("install: the slot's partitions stay unmapped while an update is in flight ({state:?})"));
+                SlotMaps::default()
+            }
         }
     };
     let mounted = skyward_block::mount::mount_ids()?;
@@ -882,6 +898,38 @@ fn run_script(ctx: &mut Context, size: u64) -> Result<Done> {
     }
     let (code, wipe_cache) = ran?;
     Ok(Done::Script { code, wipe_cache })
+}
+
+/// Whether the package updates the dynamic partitions itself, as vivo's
+/// full packages do: it removes and recreates them from its own op list.
+fn manages_dynamic_partitions() -> bool {
+    File::open(fuse::PACKAGE)
+        .ok()
+        .and_then(|file| zip::ZipArchive::new(BufReader::new(file)).ok())
+        .is_some_and(|zip| zip.file_names().any(|name| name == "dynamic_partitions_op_list"))
+}
+
+/// Mount /cache as the phone's own table has it, as the stock recovery does
+/// before an update: the updater checks free space there for its patches.
+/// A phone without a cache partition, or one that will not mount, leaves
+/// the check to the updater.
+fn mount_cache() -> Result<()> {
+    let at = Path::new("/cache");
+    if skyward_block::mount::is_mount_point(at)? {
+        return Ok(());
+    }
+    if skyward_block::fstab::mount("cache").is_ok() {
+        return Ok(());
+    }
+    // The recovery's own table in the ramdisk names it as well, where the
+    // vendor partition's table does not.
+    let text = fs::read_to_string("/system/etc/recovery.fstab").unwrap_or_default();
+    if let Some(entry) = skyward_block::fstab::entries(&text).into_iter().find(|e| e.mount_point == "/cache") {
+        let device = skyward_block::fstab::device(&entry)?;
+        fs::create_dir_all(at)?;
+        skyward_block::mount::mount(Path::new(&device), at, &entry.filesystem, &entry.options)?;
+    }
+    Ok(())
 }
 
 /// Check the zip being served, `size` bytes, was signed with one of the
