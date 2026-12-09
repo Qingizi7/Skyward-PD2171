@@ -35,8 +35,10 @@ use std::time::{Duration, Instant};
 
 /// What runs right before update_engine or an install script starts
 /// writing. Either may write over the installed system's partitions, so
-/// whatever still runs from them has to move off first.
-pub type Detach = Box<dyn FnOnce() -> Result<()> + Send>;
+/// whatever still runs from them has to move off first. `true` tells it
+/// that the program it starts removes and recreates the phone's dynamic
+/// partitions, which no program may still be running from.
+pub type Detach = Box<dyn FnOnce(bool) -> Result<()> + Send>;
 
 const METADATA: &str = "/metadata";
 const DATA: &str = "/data";
@@ -538,9 +540,9 @@ fn installed_boot_set() -> Result<()> {
 
 /// Move off the installed system before the first write, where nothing has
 /// yet: rescue may install one package after another.
-fn detach_once(ctx: &mut Context) -> Result<()> {
+fn detach_once(ctx: &mut Context, stop_services: bool) -> Result<()> {
     match ctx.detach.take() {
-        Some(detach) => detach().context("move off the installed system"),
+        Some(detach) => detach(stop_services).context("move off the installed system"),
         None => Ok(()),
     }
 }
@@ -584,7 +586,7 @@ fn update_system<S>(ctx: &mut Context, mount: &Mount<S>, update: &Update) -> Res
     ctx.send(Event::Installing { version });
     let kept = hold(ctx, slot)?;
     installed_boot_set()?;
-    detach_once(ctx)?;
+    detach_once(ctx, false)?;
     // update_engine mounts /metadata itself, as in the stock recovery, keeps
     // the update's state there, and unmounts it when done. The recovery
     // reads the state from it read-only again afterwards.
@@ -869,7 +871,7 @@ fn run_script(ctx: &mut Context, size: u64) -> Result<Done> {
     if let Err(e) = mount_cache() {
         skyward_sys::kmsg(&format!("install: /cache not mounted: {e:#}"))?;
     }
-    detach_once(ctx)?;
+    detach_once(ctx, self_managing)?;
     // The updater's libdm reaches its devices through /dev/block/mapper.
     let _ = fs::create_dir_all("/dev/block/mapper");
     // While an update is in flight, the slot's partitions in super are its

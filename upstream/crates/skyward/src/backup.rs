@@ -508,7 +508,7 @@ fn restore(t: RestoreTask, tell: &dyn Fn(Event), cancel: &AtomicBool) -> Result<
         }
     }
     if system {
-        (t.detach)().context("take the slot's partitions off before writing over them")?;
+        (t.detach)(false).context("take the slot's partitions off before writing over them")?;
     }
     // The boot partitions are restored as the installed system's, whose
     // boot set goes back into them first, so that the second system's is

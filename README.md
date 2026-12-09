@@ -53,6 +53,7 @@ Skyward 不是一个自制的 TWRP 内核，而是一个用 Rust 重写的独立
 | 脚本安装不再要求 A/B 槽位；vivo 全量包自行重建动态分区时不再预映射 | `skyward-install/src/run.rs` | 本机非 A/B；预映射会让 updater 的 `update_dynamic_partitions` 失败 |
 | 安装前挂载 /cache、建立 `/dev/block/mapper` | `skyward-install/src/run.rs` | updater 的补丁空间检查与 libdm 需要 |
 | `ro.vivo.os.version` 采用已安装系统的值 | `skyward/src/main.rs` | 恢复 ramdisk 可能比已安装系统新，避免 updater 版本误判 |
+| 全量包安装前停止手机分区上的服务并移除动态分区映射 | `skyward/src/services.rs`、`skyward/src/ui.rs`、`skyward-install/src/run.rs` | vendor 服务占用分区会让 updater 的 `unmap vendor` 报 Device or resource busy |
 | 设备信息读取改用工作槽位 | `skyward-info/src/lib.rs` | 非 A/B 也能读到已安装系统的 build.prop |
 | 配置校验允许更新包文件名不含版本号 | `skyward-config/src/lib.rs` | vivo 全量包以时间戳 + 哈希命名 |
 | `skyward-pack` 新增 `--adbd`、`--drop`，`--mono-license` 改为可选 | `skyward-pack/src/main.rs` | 注入完整 adbd、腾出 ramdisk 空间、复用原厂字体 |
@@ -89,9 +90,9 @@ ANDROID_NDK_HOME=/path/to/android-ndk-r29 ./build.sh
 
 ```
 size    100,663,296 bytes
-sha256  0aa8eb38107291870a6723521cfce49000c498bbd9730702b1c791cce9d8b7fe
+sha256  45d3c6bf11ad0e089d01ec5799770ca66a1044938bd012b3f71d4528cb15c85b
 kernel  51,923,036 bytes（与原厂一致）
-ramdisk 44,422,725 bytes（lz4 压缩后）
+ramdisk 44,423,252 bytes（lz4 压缩后）
 ```
 
 原厂 ramdisk 48.5 MB，为了给 Skyward、adbd 和字体腾空间，打包时移除了：

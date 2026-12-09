@@ -14,6 +14,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -44,6 +45,11 @@ const WAITING_CALLERS: libc::c_int = 1 << 30;
 /// The variable a program's loader reads the folders of its libraries
 /// from.
 const LIBRARY_PATH: &str = "LD_LIBRARY_PATH";
+
+/// Whether the programs are kept running. An install that recreates the
+/// phone's dynamic partitions clears it: a program running from one of
+/// them keeps its device busy, and the updater cannot remove it then.
+static SUPERVISING: AtomicBool = AtomicBool::new(true);
 
 /// Keep each program running, one thread per program: start it, and start
 /// it again whenever it exits. They are started in the order they are
@@ -354,8 +360,11 @@ fn ready(s: &Service) -> Result<()> {
     }
 }
 
-fn supervise(s: &Service, who: &Credentials, given: &Given) -> ! {
+fn supervise(s: &Service, who: &Credentials, given: &Given) {
     loop {
+        if !SUPERVISING.load(Ordering::SeqCst) {
+            return;
+        }
         let started = Instant::now();
         let ended = match running(&s.path) {
             Some(pid) => wait_for(pid).map(|()| format!("pid {pid}, left by an earlier recovery service, exited")),
@@ -424,6 +433,37 @@ fn command(s: &Service, who: &Credentials, given: &Given, handed: &[(String, Own
         })
     };
     cmd
+}
+
+/// Stop every program running from the phone's partitions and keep it from
+/// being started again: what an install that removes and recreates the
+/// dynamic partitions needs, since a program running from one keeps its
+/// device busy and the updater cannot unmap it. The recovery's own pages
+/// stay; the phone's programs come back with the next boot.
+pub fn stop(services: &[Service]) -> Result<()> {
+    SUPERVISING.store(false, Ordering::SeqCst);
+    let until = Instant::now() + Duration::from_secs(3);
+    loop {
+        let mut any = false;
+        for s in services.iter().filter(|s| !s.oneshot) {
+            let Some(pid) = running(&s.path) else { continue };
+            any = true;
+            if unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) } != 0 {
+                let e = io::Error::last_os_error();
+                if e.raw_os_error() != Some(libc::ESRCH) {
+                    return Err(e).with_context(|| format!("end {}, pid {pid}", s.path));
+                }
+            }
+            wait_for(pid)?;
+            let _ = skyward_sys::kmsg(&format!("{}: pid {pid} ended for an install", s.path));
+        }
+        if !any || Instant::now() >= until {
+            return Ok(());
+        }
+        // A supervisor that started the program just before the flag was
+        // cleared has now ended with it, and no other starts it again.
+        thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// Lock in memory every file the running programs have mapped or open on
