@@ -1095,17 +1095,16 @@ fn set_slot(slot: skyward_vab::Slot) -> Result<skyward_vab::BootSlots, String> {
 /// and the booted slot's partitions come off.
 fn detach(services: Vec<Service>) -> Detach {
     Box::new(move |stop_services| {
-        if stop_services {
+        let slot = crate::booted_slot()?;
+        let mounted = skyward_vab::mounted_partitions(slot)?;
+        let busy = if stop_services {
             // A package that removes and recreates the dynamic partitions
             // cannot while programs still run from them: their devices
             // would stay busy and the updater could not unmap them.
-            services::stop(&services)?;
-        }
-        let slot = crate::booted_slot()?;
-        let mounted = skyward_vab::mounted_partitions(slot)?;
-        let busy = match stop_services {
-            true => Vec::new(),
-            false => services::pin(&services, &mounted)?,
+            services::stop(&mounted)?;
+            Vec::new()
+        } else {
+            services::pin(&services, &mounted)?
         };
         skyward_vab::release_partitions(slot, &busy)
     })

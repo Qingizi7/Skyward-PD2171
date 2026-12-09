@@ -440,30 +440,84 @@ fn command(s: &Service, who: &Credentials, given: &Given, handed: &[(String, Own
 /// dynamic partitions needs, since a program running from one keeps its
 /// device busy and the updater cannot unmap it. The recovery's own pages
 /// stay; the phone's programs come back with the next boot.
-pub fn stop(services: &[Service]) -> Result<()> {
+pub fn stop(mounted: &[Mounted]) -> Result<()> {
     SUPERVISING.store(false, Ordering::SeqCst);
-    let until = Instant::now() + Duration::from_secs(3);
+    // The init the recovery runs under starts and restarts some of these
+    // itself; it has to be told to stop them, or killing them only brings
+    // them back.
+    stop_init_services(mounted)?;
+    let until = Instant::now() + Duration::from_secs(5);
     loop {
         let mut any = false;
-        for s in services.iter().filter(|s| !s.oneshot) {
-            let Some(pid) = running(&s.path) else { continue };
+        for entry in fs::read_dir("/proc").context("read /proc")?.flatten() {
+            let Some(pid) = entry.file_name().to_str().and_then(|name| name.parse::<u32>().ok()) else { continue };
+            if pid <= 1 || pid == std::process::id() {
+                continue;
+            }
+            let Ok(exe) = fs::read_link(entry.path().join("exe")) else { continue };
+            if !mounted.iter().any(|m| exe.starts_with(&m.mount_point)) {
+                continue;
+            }
             any = true;
             if unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) } != 0 {
                 let e = io::Error::last_os_error();
                 if e.raw_os_error() != Some(libc::ESRCH) {
-                    return Err(e).with_context(|| format!("end {}, pid {pid}", s.path));
+                    return Err(e).with_context(|| format!("end {}, pid {pid}", exe.display()));
                 }
             }
-            wait_for(pid)?;
-            let _ = skyward_sys::kmsg(&format!("{}: pid {pid} ended for an install", s.path));
+            let _ = skyward_sys::kmsg(&format!("{}: pid {pid} ended for an install", exe.display()));
         }
         if !any || Instant::now() >= until {
             return Ok(());
         }
-        // A supervisor that started the program just before the flag was
-        // cleared has now ended with it, and no other starts it again.
+        // A program the init started just before it was told to stop may
+        // still have been on its way up.
         thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// Tell the init the recovery runs under to stop every service it starts
+/// from a mounted partition: what [`stop`] needs first, since init starts
+/// a service that ends again, and the programs would keep the partitions
+/// busy.
+fn stop_init_services(mounted: &[Mounted]) -> Result<()> {
+    let mut files = vec![PathBuf::from("/system/etc/init/hw/init.rc")];
+    if let Ok(entries) = fs::read_dir("/") {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("init.") && name.ends_with(".rc") {
+                files.push(entry.path());
+            }
+        }
+    }
+    let mut names = BTreeSet::new();
+    for file in files {
+        let text = match fs::read_to_string(&file) {
+            Ok(text) => text,
+            Err(_) => continue,
+        };
+        for line in text.lines() {
+            let line = line.trim();
+            let Some(rest) = line.strip_prefix("service ") else { continue };
+            let mut words = rest.split_whitespace();
+            let (Some(name), Some(path)) = (words.next(), words.next()) else { continue };
+            if mounted.iter().any(|m| Path::new(path).starts_with(&m.mount_point)) {
+                names.insert(name.to_string());
+            }
+        }
+    }
+    for name in names {
+        match skyward_sys::set_prop("ctl.stop", &name) {
+            Ok(()) => {
+                let _ = skyward_sys::kmsg(&format!("{name} stopped by the init for an install"));
+            }
+            Err(e) => {
+                let _ = skyward_sys::kmsg(&format!("{name} not stopped by the init: {e:#}"));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Lock in memory every file the running programs have mapped or open on
