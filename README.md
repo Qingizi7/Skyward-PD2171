@@ -90,9 +90,9 @@ ANDROID_NDK_HOME=/path/to/android-ndk-r29 ./build.sh
 
 ```
 size    100,663,296 bytes
-sha256  e3cbcefd934d8318a27a962424f8b68e07fccfbb4ffed216902bb353d402568e
+sha256  edd41d3acdf4ade1e1eda24d9c5a0796cca414d87a67598e6e201f34dad5967c
 kernel  51,923,036 bytes（与原厂一致）
-ramdisk 44,424,241 bytes（lz4 压缩后）
+ramdisk 44,426,005 bytes（lz4 压缩后）
 ```
 
 原厂 ramdisk 48.5 MB，为了给 Skyward、adbd 和字体腾空间，打包时移除了：

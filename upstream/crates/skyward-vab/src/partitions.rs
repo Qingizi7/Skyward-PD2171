@@ -399,11 +399,32 @@ pub fn release_partitions(slot: Slot, busy: &[PathBuf]) -> Result<()> {
         if busy.contains(&m.mount_point) {
             mount::umount_detach_over(&m.mount_point)?;
         } else {
-            mount::umount_over(&m.mount_point)?;
+            umount_waited(&m.mount_point)?;
             snapshots::unmap_snapshot(&m.partition)?;
         }
     }
     Ok(())
+}
+
+/// Unmount `point`, giving a program that is about to close the last file
+/// it has there a moment to do so: a details refresh or a program the init
+/// only just stopped can make a single attempt see EBUSY.
+fn umount_waited(point: &Path) -> Result<()> {
+    let mut last = None;
+    for _ in 0..40 {
+        match mount::umount_over(point) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                let busy = e.downcast_ref::<std::io::Error>().is_some_and(|e| e.raw_os_error() == Some(libc::EBUSY));
+                last = Some(e);
+                if !busy {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        }
+    }
+    Err(last.expect("an unmount that was tried"))
 }
 
 /// Undo `mount_partitions`: unmount the slot's partitions where their own

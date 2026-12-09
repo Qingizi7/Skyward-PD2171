@@ -446,9 +446,32 @@ pub fn stop(mounted: &[Mounted]) -> Result<()> {
     // itself; it has to be told to stop them, or killing them only brings
     // them back.
     stop_init_services(mounted)?;
+    let devices = mounted.iter().map(|m| skyward_block::devnum(&m.device)).collect::<Result<Vec<_>>>()?;
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         let mut any = false;
+        // A program need not run from the partition to hold it: a ramdisk
+        // program with one of its libraries mapped keeps it busy just as
+        // well. End whatever holds its device.
+        for (m, device) in mounted.iter().zip(&devices) {
+            for (pid, name) in skyward_block::mount::holding(*device)? {
+                if pid <= 1 {
+                    continue;
+                }
+                if pid as u32 == std::process::id() {
+                    let _ = skyward_sys::kmsg(&format!("this recovery holds {} itself", m.mount_point.display()));
+                    continue;
+                }
+                any = true;
+                if unsafe { libc::kill(pid, libc::SIGKILL) } != 0 {
+                    let e = io::Error::last_os_error();
+                    if e.raw_os_error() != Some(libc::ESRCH) {
+                        return Err(e).with_context(|| format!("end {name}, pid {pid}"));
+                    }
+                }
+                let _ = skyward_sys::kmsg(&format!("{name}: pid {pid} ended for an install (held {})", m.mount_point.display()));
+            }
+        }
         for entry in fs::read_dir("/proc").context("read /proc")?.flatten() {
             let Some(pid) = entry.file_name().to_str().and_then(|name| name.parse::<u32>().ok()) else { continue };
             if pid <= 1 || pid == std::process::id() {
